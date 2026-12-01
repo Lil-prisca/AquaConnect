@@ -63,3 +63,28 @@ export const Spacing = {
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;
+
+
+// Shared colors and helpers for the AquaConnect order flow.
+
+export const COLORS = {
+  primary: "#0079B8",
+  primaryDark: "#005B8C",
+  navy: "#0B1F4B",
+  bg: "#FFFFFF",
+  surface: "#F2F3FF",
+  surfaceAlt: "#EAF1FF",
+  card: "#FFFFFF",
+  text: "#0F172A",
+  muted: "#5B6475",
+  border: "#E5E7F0",
+  accent: "#CFE6FF",
+  mint: "#86F5C4",
+  mintText: "#00704A",
+  mintBg: "#B8F5DC",
+  success: "#0E9F5A",
+  star: "#F5A623",
+  lavender: "#E1E3FF",
+};
+
+export const naira = (n: number) => "₦" + n.toLocaleString("en-NG");

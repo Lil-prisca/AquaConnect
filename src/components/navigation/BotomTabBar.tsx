@@ -1,70 +1,94 @@
+
+import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 
-const BottomTabBar = ({ state, descriptors, navigation }) => {
-  const icons = {
-    index: "home-outline",
-    products: "grid-outline",
-    orders: "receipts-outline",
-  };
+export default function BottomTabBar({
+  state,
+  descriptors,
+}: BottomTabBarProps) {
+  const router = useRouter();
+
+  const tabs = {
+    index: {
+      label: "Home",
+      icon: "water-outline",
+      path: "/(tabs)",
+    },
+    orders: {
+      label: "Orders",
+      icon: "car-outline",
+      path: "/(tabs)/orders",
+    },
+    wallet: {
+      label: "Wallet",
+      icon: "wallet-outline",
+      path: "/(tabs)/wallet",
+    },
+    profile: {
+      label: "Profile",
+      icon: "person-outline",
+      path: "/(tabs)/profile",
+    },
+  } as const;
 
   return (
     <View style={styles.container}>
       {state.routes.map((route, index) => {
-        const { options } = descriptors[route.key];
-        const label =
-          options.tabBarLabel ??
-          options.title ??
-          (route.name === "index" ? "Home" : route.name);
+        const tab = tabs[route.name as keyof typeof tabs];
+        if (!tab) return null;
 
         const isFocused = state.index === index;
-
-        const iconName = icons[route.name];
-
-        const onPress = () => {
-          const event = navigation.emit({
-            type: "tabPress",
-            target: route.key,
-            canPreventDefault: true,
-          });
-
-          if (!isFocused && !event.defaultPrevented) {
-            navigation.navigate(route.name);
-          }
-        };
+        const { options } = descriptors[route.key];
 
         return (
-          <Pressable key={route.key} onPress={onPress} style={styles.tab}>
+          <Pressable
+            key={route.key}
+            accessibilityRole="button"
+            accessibilityState={{ selected: isFocused }}
+            accessibilityLabel={options.tabBarAccessibilityLabel}
+            onPress={() => {
+              if (!isFocused) {
+                router.navigate(tab.path);
+              }
+            }}
+            style={styles.tab}
+          >
             <Ionicons
-              name={iconName}
-              size={24}
-              color={isFocused ? "#222222" : "#999999"}
+              name={tab.icon}
+              size={26}
+              color={isFocused ? "#08749E" : "#777777"}
             />
 
-            <Text style={[styles.label, isFocused && styles.activeLabel]}>
-              {label}
+            <Text
+              style={[
+                styles.label,
+                isFocused && styles.activeLabel,
+              ]}
+            >
+              {tab.label}
             </Text>
           </Pressable>
         );
       })}
     </View>
   );
-};
-
-export default BottomTabBar;
+}
 
 const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
-    backgroundColor: "#ffffff",
-    height: 70,
+    backgroundColor: "#FFFFFF",
+    height: 76,
     alignItems: "center",
     justifyContent: "space-around",
     borderTopWidth: 1,
-    borderTopColor: "#eeeeee",
+    borderTopColor: "#EEEEEE",
     paddingBottom: 5,
   },
+
   tab: {
     flex: 1,
     alignItems: "center",
@@ -74,10 +98,12 @@ const styles = StyleSheet.create({
 
   label: {
     fontSize: 12,
-    color: "#999999",
+    fontWeight: "500",
+    color: "#777777",
   },
+
   activeLabel: {
-    color: "#222222",
+    color: "#08749E",
     fontWeight: "700",
   },
 });
