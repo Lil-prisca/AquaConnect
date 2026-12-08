@@ -17,8 +17,8 @@ export default function Login() {
   const router = useRouter();
   const [f, setF] = useState({ email: "", password: "" });
   const [submit, loading, error] = useSubmit(async () => {
-    await api.login(f);
-    router.replace("/search");
+  //   await api.login(f);
+    router.replace("/(tabs)/");
   });
   // const [submit, loading, error]=  useeSubmit(router.replace("/search");)
 

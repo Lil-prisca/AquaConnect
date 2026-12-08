@@ -7,6 +7,7 @@ export default function TabLayout() {
     <Tabs
       tabBar={(props) => <BottomTabBar {...props} />}
       screenOptions={{
+        animation: "none",
         headerShown: false,
         tabBarHideOnKeyboard: true,
       }}

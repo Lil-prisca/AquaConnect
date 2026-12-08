@@ -1,30 +1,43 @@
-
-import React from "react";
-import {
-  Pressable,
-  SafeAreaView,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import React, { useState } from "react";
+import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import ScreenHeader from "../../../components/ScreenHeader";
+import type { Href } from "expo-router";
 import PrimaryButton from "../../../components/PrimaryButton";
+import ScreenHeader from "../../../components/ScreenHeader";
 import { naira } from "../../../constants/theme";
+import { C, softShadow } from "../../../constants/palette";
+import type { McIcon } from "../../../constants/productIcons";
 import { useOrder, type PaymentMethod } from "../../../lib/orderStore";
 
+// Payment method: choose how to pay, then place the order.
+
+// Replace both with real data (wallet store / saved cards from your payment provider).
 const WALLET_BALANCE = 24500;
+const SAVED_CARD: { brand: string; last4: string; expiry: string } | null = {
+  brand: "Mastercard",
+  last4: "4218",
+  expiry: "08/27",
+};
+
+// Screens to add. See ROUTES.md.
+const ROUTES = {
+  addCard: "/wallet/add-card",
+  topUp: "/wallet/top-up",
+  confirmation: "/orders/confirmation",
+};
+
+/* ------------------------------ pieces ------------------------------ */
 
 function Radio({ selected }: { selected: boolean }) {
   return (
-    <View style={[styles.radio, selected && styles.radioSelected]}>
-      {selected && <View style={styles.radioInner} />}
+    <View style={[styles.radio, selected && styles.radioOn]}>
+      {selected && <View style={styles.radioDot} />}
     </View>
   );
 }
 
-function PaymentOption({
+function Option({
   selected,
   onPress,
   icon,
@@ -35,7 +48,7 @@ function PaymentOption({
 }: {
   selected: boolean;
   onPress: () => void;
-  icon: string;
+  icon: McIcon;
   title: string;
   subtitle: string;
   badge?: string;
@@ -44,437 +57,327 @@ function PaymentOption({
   return (
     <Pressable
       onPress={onPress}
-      style={[styles.option, selected && styles.optionSelected]}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={`${title}. ${subtitle}`}
+      style={[styles.option, selected && styles.optionOn]}
     >
-      <View style={styles.optionHeader}>
+      <View style={styles.optionHead}>
         <View style={styles.optionIcon}>
-          <Text style={{ fontSize: 22 }}>{icon}</Text>
+          <MaterialCommunityIcons name={icon} size={24} color={C.primary} />
         </View>
 
-        <View style={{ flex: 1 }}>
+        <View style={styles.flex}>
           <View style={styles.titleRow}>
             <Text style={styles.optionTitle}>{title}</Text>
-
-            {badge ? (
+            {!!badge && (
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>{badge}</Text>
               </View>
-            ) : null}
+            )}
           </View>
-
-          <Text style={styles.optionSubtitle}>{subtitle}</Text>
+          <Text style={styles.optionSub}>{subtitle}</Text>
         </View>
 
         <Radio selected={selected} />
       </View>
 
-      {selected && children ? (
-        <View style={styles.optionDetails}>{children}</View>
-      ) : null}
+      {selected && !!children && <View style={styles.details}>{children}</View>}
     </Pressable>
   );
 }
 
+/* ------------------------------ screen ------------------------------ */
+
 export default function PaymentMethodScreen() {
   const router = useRouter();
-
-  const { paymentMethod, setPaymentMethod, total } = useOrder();
+  const { paymentMethod, setPaymentMethod, total, placeOrder } = useOrder();
+  const [placing, setPlacing] = useState(false);
+  const [error, setError] = useState("");
 
   const walletOk = WALLET_BALANCE >= total;
+  const blocked = paymentMethod === "wallet" && !walletOk;
+  const go = (href: string) => router.push(href as Href);
 
-  const goNext = () => {
-    if (paymentMethod === "wallet" && !walletOk) {
-      return;
+  const label = placing
+    ? "Placing order…"
+    : blocked
+      ? "Insufficient wallet balance"
+      : paymentMethod === "card" || paymentMethod === "wallet"
+        ? `Pay ${naira(total)}`
+        : "Place order";
+
+  const onPay = async () => {
+    if (blocked || placing) return;
+    setPlacing(true);
+    setError("");
+    try {
+      // TODO: for card and wallet, charge through your payment provider first.
+      // const id = await placeOrder();
+      // replace, not push: the customer can't go back into payment after ordering
+      // router.replace({ pathname: ROUTES.confirmation, params: { id } } as Href);
+      router.replace("/orders/confirmation")
+    } catch {
+      setError("We couldn’t place your order. Please try again.");
+      setPlacing(false);
     }
-
-    router.push("/(tabs)/orders/status");
   };
-
-  const paymentLabels: Record<PaymentMethod, string> = {
-    card: "Debit / Credit Card",
-    wallet: "AquaWallet",
-    pos: "POS Payment",
-    ussd: "USSD Transfer",
-  };
-
-  const buttonLabel =
-    paymentMethod === "wallet" && !walletOk
-      ? "Insufficient Wallet Balance"
-      : `Continue · ${naira(total)}`;
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScreenHeader
-        title="Payment method"
-        onBack={() => router.back()}
-      />
+      <ScreenHeader title="Payment method" onBack={() => router.back()} />
 
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
-        <Text style={styles.intro}>
-          Add or choose{"\n"}a payment method.
-        </Text>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {/* Amount */}
+        <View style={styles.amount}>
+          <Text style={styles.amountLabel}>Total to pay</Text>
+          <Text style={styles.amountValue}>{naira(total)}</Text>
+        </View>
 
-        <Text style={styles.sectionLabel}>AVAILABLE PAYMENT METHODS</Text>
+        <Text style={styles.sectionLabel}>Pay with</Text>
 
-        {/* Card */}
-        <PaymentOption
-          selected={paymentMethod === "card"}
-          onPress={() => setPaymentMethod("card")}
-          icon="💳"
-          title="Debit / Credit Card"
-          subtitle="Secure card payment"
-          badge="FAST"
-        >
-          <View style={styles.savedCard}>
-            <View style={styles.mastercard}>
-              <Text style={styles.mastercardText}>MC</Text>
-            </View>
-
-            <View style={{ flex: 1 }}>
-              <Text style={styles.savedCardNumber}>
-                Mastercard •••• 4218
-              </Text>
-              <Text style={styles.smallText}>Expires 08/27</Text>
-            </View>
-
-            <Text style={styles.activeText}>✓ Active</Text>
-          </View>
-
-          <Text style={styles.secureText}>
-            🔒 Secure checkout with card protection
-          </Text>
-        </PaymentOption>
-
-        {/* AquaWallet */}
-        <PaymentOption
-          selected={paymentMethod === "wallet"}
-          onPress={() => setPaymentMethod("wallet")}
-          icon="👛"
-          title="AquaWallet"
-          subtitle="Pay directly from your wallet"
-          badge="+2% CASHBACK"
-        >
-          <View style={styles.walletRow}>
-            <View>
-              <Text style={styles.smallText}>Available balance</Text>
-              <Text style={styles.balance}>
-                {naira(WALLET_BALANCE)}
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.balanceBadge,
-                !walletOk && styles.insufficientBadge,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.balanceBadgeText,
-                  !walletOk && styles.insufficientText,
-                ]}
+        <View style={styles.group} accessibilityRole="radiogroup">
+          {/* Card */}
+          <Option
+            selected={paymentMethod === "card"}
+            onPress={() => setPaymentMethod("card")}
+            icon="credit-card-outline"
+            title="Debit or credit card"
+            subtitle="Secure card payment"
+            badge="Fastest"
+          >
+            {SAVED_CARD ? (
+              <View style={styles.savedCard}>
+                <View style={styles.cardChip}>
+                  <MaterialCommunityIcons name="credit-card-chip-outline" size={20} color="#FFFFFF" />
+                </View>
+                <View style={styles.flex}>
+                  <Text style={styles.savedCardTitle}>
+                    {SAVED_CARD.brand} •••• {SAVED_CARD.last4}
+                  </Text>
+                  <Text style={styles.small}>Expires {SAVED_CARD.expiry}</Text>
+                </View>
+                <Pressable
+                  onPress={() => go(ROUTES.addCard)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="Change card"
+                >
+                  <Text style={styles.link}>Change</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable
+                onPress={() => go(ROUTES.addCard)}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.addCard, pressed && styles.pressed]}
               >
-                {walletOk ? "Sufficient" : "Insufficient"}
-              </Text>
+                <Ionicons name="add" size={20} color={C.primary} />
+                <Text style={styles.link}>Add a card</Text>
+              </Pressable>
+            )}
+          </Option>
+
+          {/* Wallet */}
+          <Option
+            selected={paymentMethod === "wallet"}
+            onPress={() => setPaymentMethod("wallet")}
+            icon="wallet-outline"
+            title="AquaWallet"
+            subtitle="Pay directly from your wallet"
+            badge="2% cashback"
+          >
+            <View style={styles.walletRow}>
+              <View>
+                <Text style={styles.small}>Available balance</Text>
+                <Text style={styles.balance}>{naira(WALLET_BALANCE)}</Text>
+              </View>
+              <View style={[styles.status, !walletOk && styles.statusBad]}>
+                <Text style={[styles.statusText, !walletOk && styles.statusTextBad]}>
+                  {walletOk ? "Enough to pay" : "Not enough"}
+                </Text>
+              </View>
             </View>
-          </View>
 
-          {!walletOk && (
-            <Text style={styles.warningText}>
-              Your wallet balance is lower than your order total.
-              Please choose another payment method.
+            {!walletOk && (
+              <View style={styles.topUpBox}>
+                <Text style={styles.warning}>
+                  Your balance is {naira(total - WALLET_BALANCE)} short of this order.
+                </Text>
+                <Pressable
+                  onPress={() => go(ROUTES.topUp)}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.topUpBtn, pressed && styles.pressed]}
+                >
+                  <Text style={styles.topUpText}>Top up wallet</Text>
+                </Pressable>
+              </View>
+            )}
+          </Option>
+
+          {/* POS */}
+          <Option
+            selected={paymentMethod === "pos"}
+            onPress={() => setPaymentMethod("pos")}
+            icon="cash-register"
+            title="POS on delivery"
+            subtitle="Pay the rider by card terminal"
+          >
+            <Text style={styles.detail}>
+              Our rider will bring a POS terminal and you pay when your water arrives.
             </Text>
-          )}
-        </PaymentOption>
+          </Option>
 
-        {/* POS */}
-        <PaymentOption
-          selected={paymentMethod === "pos"}
-          onPress={() => setPaymentMethod("pos")}
-          icon="🏧"
-          title="POS Payment"
-          subtitle="Pay through a POS terminal"
-        >
-          <Text style={styles.detailText}>
-            A delivery representative can assist with POS payment
-            when your order arrives.
-          </Text>
-        </PaymentOption>
-
-        {/* USSD */}
-        <PaymentOption
-          selected={paymentMethod === "ussd"}
-          onPress={() => setPaymentMethod("ussd")}
-          icon="📱"
-          title="USSD Transfer"
-          subtitle="Pay using your bank USSD code"
-        >
-          <Text style={styles.detailText}>
-            Follow the payment instructions provided at checkout
-            to complete your bank transfer.
-          </Text>
-        </PaymentOption>
-
-        {/* Order summary */}
-        <View style={styles.summary}>
-          <Text style={styles.summaryTitle}>Order Summary</Text>
-
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Payment method</Text>
-            <Text style={styles.summaryValue}>
-              {paymentLabels[paymentMethod]}
+          {/* USSD */}
+          <Option
+            selected={paymentMethod === "ussd"}
+            onPress={() => setPaymentMethod("ussd")}
+            icon="dialpad"
+            title="USSD transfer"
+            subtitle="Pay with your bank’s USSD code"
+          >
+            <Text style={styles.detail}>
+              Follow the payment instructions to complete your bank transfer.
             </Text>
-          </View>
-
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Amount to pay</Text>
-            <Text style={styles.summaryTotal}>{naira(total)}</Text>
-          </View>
+          </Option>
         </View>
       </ScrollView>
 
       <View style={styles.footer}>
-        <PrimaryButton
-          label={buttonLabel}
-          onPress={goNext}
-          disabled={paymentMethod === "wallet" && !walletOk}
-        />
-
-        <Text style={styles.footerNote}>
-          🔒 Your payment information is protected.
-        </Text>
+        {!!error && (
+          <Text style={styles.error} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        )}
+        <PrimaryButton label={label} onPress={onPay} disabled={blocked || placing} />
+        <View style={styles.noteRow}>
+          <Ionicons name="lock-closed-outline" size={13} color={C.muted} />
+          <Text style={styles.note}>Your payment information is protected.</Text>
+        </View>
       </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: "#F7F9FB",
-  },
-  content: {
-    padding: 20,
-    paddingBottom: 30,
-  },
-  intro: {
-    fontSize: 25,
-    lineHeight: 33,
-    fontWeight: "800",
-    color: "#172B3A",
-    marginBottom: 24,
-  },
-  sectionLabel: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: "#89939D",
-    letterSpacing: 1,
-    marginBottom: 12,
-  },
-  option: {
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E9EEF2",
-    borderRadius: 15,
-    padding: 15,
-    marginBottom: 13,
-  },
-  optionSelected: {
-    borderColor: "#08749E",
-    borderWidth: 1.5,
-    backgroundColor: "#FBFEFF",
-  },
-  optionHeader: {
-    flexDirection: "row",
+  safe: { flex: 1, backgroundColor: C.bg },
+  flex: { flex: 1 },
+  pressed: { opacity: 0.6 },
+  content: { padding: 20, paddingBottom: 28 },
+
+  amount: {
     alignItems: "center",
-    gap: 12,
+    paddingVertical: 20,
+    marginBottom: 24,
+    borderRadius: 20,
+    backgroundColor: C.card,
+    ...softShadow,
   },
+  amountLabel: { fontSize: 13, color: C.muted },
+  amountValue: {
+    fontSize: 32,
+    fontWeight: "800",
+    letterSpacing: -0.6,
+    color: C.ink,
+    marginTop: 4,
+    fontVariant: ["tabular-nums"],
+  },
+  sectionLabel: { fontSize: 14, fontWeight: "700", color: C.body, marginBottom: 12, marginLeft: 2 },
+  group: { gap: 12 },
+
+  option: {
+    padding: 14,
+    borderRadius: 20,
+    backgroundColor: C.card,
+    borderWidth: 1.5,
+    borderColor: "transparent",
+    ...softShadow,
+  },
+  optionOn: { borderColor: C.primary },
+  optionHead: { flexDirection: "row", alignItems: "center", gap: 12 },
   optionIcon: {
     width: 48,
     height: 48,
-    borderRadius: 13,
-    backgroundColor: "#EAF5F9",
+    borderRadius: 15,
+    backgroundColor: C.tint,
     alignItems: "center",
     justifyContent: "center",
   },
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 7,
-  },
-  optionTitle: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: "#172B3A",
-  },
-  optionSubtitle: {
-    fontSize: 11,
-    color: "#89939D",
-    marginTop: 5,
-  },
-  badge: {
-    backgroundColor: "#E8F6EF",
-    paddingHorizontal: 7,
-    paddingVertical: 4,
-    borderRadius: 20,
-  },
-  badgeText: {
-    fontSize: 8,
-    fontWeight: "800",
-    color: "#168653",
-  },
+  titleRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
+  optionTitle: { fontSize: 15, fontWeight: "700", color: C.ink },
+  optionSub: { fontSize: 12.5, color: C.muted, marginTop: 3 },
+  badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: C.successBg },
+  badgeText: { fontSize: 11, fontWeight: "700", color: C.success },
+
   radio: {
-    width: 21,
-    height: 21,
+    width: 22,
+    height: 22,
     borderRadius: 11,
     borderWidth: 1.5,
     borderColor: "#C6D0D7",
     alignItems: "center",
     justifyContent: "center",
   },
-  radioSelected: {
-    borderColor: "#08749E",
-  },
-  radioInner: {
-    width: 11,
-    height: 11,
-    borderRadius: 6,
-    backgroundColor: "#08749E",
-  },
-  optionDetails: {
-    borderTopWidth: 1,
-    borderTopColor: "#EEF1F4",
-    marginTop: 15,
+  radioOn: { borderColor: C.primary },
+  radioDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: C.primary },
+
+  details: {
+    marginTop: 14,
     paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: C.line,
   },
-  savedCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 11,
-  },
-  mastercard: {
-    width: 40,
-    height: 30,
-    borderRadius: 6,
+  detail: { fontSize: 13, lineHeight: 20, color: C.body },
+  small: { fontSize: 12, color: C.muted },
+  link: { fontSize: 13.5, fontWeight: "700", color: C.primary },
+
+  savedCard: { flexDirection: "row", alignItems: "center", gap: 12 },
+  cardChip: {
+    width: 44,
+    height: 32,
+    borderRadius: 8,
     backgroundColor: "#202C40",
     alignItems: "center",
     justifyContent: "center",
   },
-  mastercardText: {
-    color: "#FFFFFF",
-    fontSize: 11,
-    fontWeight: "800",
-  },
-  savedCardNumber: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#172B3A",
-  },
-  smallText: {
-    fontSize: 10,
-    color: "#89939D",
-    marginTop: 5,
-  },
-  activeText: {
-    color: "#168653",
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  secureText: {
-    fontSize: 10,
-    color: "#89939D",
-    marginTop: 14,
-  },
-  walletRow: {
+  savedCardTitle: { fontSize: 14, fontWeight: "700", color: C.ink },
+  addCard: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "center",
+    gap: 6,
+    minHeight: 46,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: "#B9D6E4",
   },
-  balance: {
-    fontSize: 19,
-    fontWeight: "800",
-    color: "#172B3A",
-    marginTop: 5,
-  },
-  balanceBadge: {
-    backgroundColor: "#E8F6EF",
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 20,
-  },
-  balanceBadgeText: {
-    color: "#168653",
-    fontSize: 10,
-    fontWeight: "800",
-  },
-  insufficientBadge: {
-    backgroundColor: "#FCECEC",
-  },
-  insufficientText: {
-    color: "#C0392B",
-  },
-  warningText: {
-    color: "#C0392B",
-    fontSize: 11,
-    lineHeight: 17,
-    marginTop: 12,
-  },
-  detailText: {
-    fontSize: 12,
-    color: "#687E89",
-    lineHeight: 19,
-  },
-  summary: {
-    backgroundColor: "#FFFFFF",
-    padding: 16,
-    borderRadius: 15,
-    marginTop: 7,
-    borderWidth: 1,
-    borderColor: "#E9EEF2",
-  },
-  summaryTitle: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: "#172B3A",
-    marginBottom: 12,
-  },
-  summaryRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
+
+  walletRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  balance: { fontSize: 20, fontWeight: "800", color: C.ink, marginTop: 3, fontVariant: ["tabular-nums"] },
+  status: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: C.successBg },
+  statusBad: { backgroundColor: C.dangerBg },
+  statusText: { fontSize: 12, fontWeight: "700", color: C.success },
+  statusTextBad: { color: C.danger },
+  topUpBox: { marginTop: 14, padding: 12, borderRadius: 14, backgroundColor: C.dangerBg, gap: 10 },
+  warning: { fontSize: 13, lineHeight: 19, color: C.danger },
+  topUpBtn: {
+    minHeight: 44,
     alignItems: "center",
-    marginTop: 10,
-    gap: 10,
+    justifyContent: "center",
+    borderRadius: 999,
+    backgroundColor: C.card,
   },
-  summaryLabel: {
-    fontSize: 11,
-    color: "#89939D",
-  },
-  summaryValue: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#172B3A",
-    flexShrink: 1,
-    textAlign: "right",
-  },
-  summaryTotal: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: "#08749E",
-  },
+  topUpText: { fontSize: 14, fontWeight: "700", color: C.primary },
+
   footer: {
-    backgroundColor: "#FFFFFF",
     padding: 18,
-    borderTopWidth: 1,
-    borderTopColor: "#E9EEF2",
+    paddingTop: 14,
+    backgroundColor: C.card,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: C.line,
   },
-  footerNote: {
-    fontSize: 10,
-    color: "#89939D",
-    textAlign: "center",
-    marginTop: 12,
-  },
+  error: { fontSize: 12.5, color: C.danger, textAlign: "center", marginBottom: 10 },
+  noteRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, marginTop: 12 },
+  note: { fontSize: 12, color: C.muted },
 });

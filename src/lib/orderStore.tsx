@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useMemo, useState } from "react";
+import { createOrder } from "./orders";
+import { deliveryFeeAt, itemsSubtotalAt, priceAt } from "./pricing";
 
 // Product catalogue shown on the "Select Water" screen.
 export type Product = {
@@ -6,6 +8,7 @@ export type Product = {
   title: string;
   badge: string;
   description: string;
+  /** Standard price. A supplier can override it in its own `prices`. */
   price: number;
   unit: string;
   // Tanker haulage is priced per trip and isn't picked with the stepper.
@@ -62,9 +65,17 @@ export type Supplier = {
   distanceKm: number;
   rating: number;
   reviews: string;
-  speed: string;
+  speed: string; // shown to the customer, e.g. "25-40 mins"
   purity: string;
   deliveries: string;
+  // NEW
+  etaMinutes: number; // used to sort by fastest
+  verified: boolean;
+  phone?: string; // lets the customer call the supplier from Track
+  /** Price per product id at THIS supplier. Anything missing uses the catalogue price. */
+  prices: Record<string, number>;
+  /** Overrides DELIVERY_FEE for this supplier (it often depends on distance). */
+  deliveryFee?: number;
 };
 
 export const SUPPLIERS: Supplier[] = [
@@ -79,6 +90,9 @@ export const SUPPLIERS: Supplier[] = [
     speed: "25 mins",
     purity: "UV & RO 99.9%",
     deliveries: "1,420+",
+    etaMinutes: 25,
+    verified: true,
+    prices: {}, // uses the catalogue prices
   },
   {
     id: "treasures",
@@ -91,6 +105,26 @@ export const SUPPLIERS: Supplier[] = [
     speed: "25-40 mins",
     purity: "Sterile Hub",
     deliveries: "500+",
+    etaMinutes: 32,
+    verified: true,
+    // SAMPLE prices so supplier comparison has something to compare. Replace with the real price list.
+    prices: { refill20: 3000, sachet: 480 },
+  },
+   {
+    id: "Tinubu",
+    name: "Tinubu's Life Incorporated.",
+    initials: "TW",
+    area: "Lekki Hub",
+    distanceKm: 1.4,
+    rating: 4.9,
+    reviews: "1000+",
+    speed: "15-20 mins",
+    purity: "Sterile Hub",
+    deliveries: "1000+",
+    etaMinutes: 22,
+    verified: true,
+    // SAMPLE prices so supplier comparison has something to compare. Replace with the real price list.
+    prices: { refill20: 2500, sachet: 420 },
   },
 ];
 
@@ -108,56 +142,137 @@ export type RecentOrder = {
 
 export type PaymentMethod = "card" | "wallet" | "pos" | "ussd";
 
+// "urgent" = as soon as possible, "scheduled" = customer picks a time slot.
+export type DeliveryMode = "urgent" | "scheduled";
+
 type Ctx = {
   quantities: Record<string, number>;
   setQty: (id: string, qty: number) => void;
   supplierId: string;
   setSupplierId: (id: string) => void;
+  // NEW: the customer must pick a supplier before choosing products
+  supplierChosen: boolean;
+  setSupplier: (s: Supplier) => void;
+  // NEW: prices at the chosen supplier
+  priceOf: (productId: string) => number;
+  deliveryFee: number;
   paymentMethod: PaymentMethod;
   setPaymentMethod: (m: PaymentMethod) => void;
   address: string;
   setAddress: (a: string) => void;
+  phone: string;
+  setPhone: (p: string) => void;
+  deliveryMode: DeliveryMode;
+  setDeliveryMode: (m: DeliveryMode) => void;
+  // e.g. "Today · 2–4 pm". null until the customer picks a slot.
+  deliverySlot: string | null;
+  setDeliverySlot: (s: string | null) => void;
   itemsSubtotal: number;
   unitCount: number;
   typeCount: number;
   total: number;
   supplier: Supplier;
+  // NEW: creates the order and returns its id
+  placeOrder: () => Promise<string>;
+  lastOrderId: string | null;
   reset: () => void;
 };
 
 const OrderContext = createContext<Ctx | null>(null);
 
 // Sensible defaults that match the design mock-ups.
-const DEFAULT_QTY: Record<string, number> = { refill20: 2, sachet: 10, bottled: 0 };
+const DEFAULT_QTY: Record<string, number> = { refill20: 0, sachet: 0, bottled: 0 };
 
 export function OrderProvider({ children }: { children: React.ReactNode }) {
   const [quantities, setQuantities] = useState<Record<string, number>>(DEFAULT_QTY);
   const [supplierId, setSupplierId] = useState("seyi");
+  const [supplierChosen, setSupplierChosen] = useState(false); // NEW
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("card");
-  const [address, setAddress] = useState("");
+  const [address, setAddress] = useState(""); // was "Lagos", which let a non-address pass validation
+  const [phone, setPhone] = useState("");
+  const [deliveryMode, setDeliveryModeState] = useState<DeliveryMode>("urgent");
+  const [deliverySlot, setDeliverySlot] = useState<string | null>(null);
+  const [lastOrderId, setLastOrderId] = useState<string | null>(null); // NEW
 
   const value = useMemo<Ctx>(() => {
+    const supplier = SUPPLIERS.find((s) => s.id === supplierId) ?? SUPPLIERS[0];
     const priced = PRODUCTS.filter((p) => !p.fromPrice);
-    const itemsSubtotal = priced.reduce((sum, p) => sum + p.price * (quantities[p.id] ?? 0), 0);
+
+    // CHANGED: totals use the chosen supplier's prices and delivery fee
+    const itemsSubtotal = itemsSubtotalAt(supplier, quantities, PRODUCTS);
+    const deliveryFee = deliveryFeeAt(supplier, DELIVERY_FEE);
     const unitCount = priced.reduce((sum, p) => sum + (quantities[p.id] ?? 0), 0);
     const typeCount = priced.filter((p) => (quantities[p.id] ?? 0) > 0).length;
+    const total = itemsSubtotal + deliveryFee;
+
     return {
       quantities,
       setQty: (id, qty) => setQuantities((q) => ({ ...q, [id]: Math.max(0, qty) })),
       supplierId,
       setSupplierId,
+      supplierChosen,
+      // Changing supplier keeps the basket; only the prices change
+      setSupplier: (s) => {
+        setSupplierId(s.id);
+        setSupplierChosen(true);
+      },
+      priceOf: (productId) => {
+        const base = PRODUCTS.find((p) => p.id === productId)?.price ?? 0;
+        return priceAt(supplier, productId, base);
+      },
+      deliveryFee,
       paymentMethod,
       setPaymentMethod,
       address,
       setAddress,
+      phone,
+      setPhone,
+      deliveryMode,
+      // Switching back to "as soon as possible" drops any slot picked earlier.
+      setDeliveryMode: (m) => {
+        setDeliveryModeState(m);
+        if (m === "urgent") setDeliverySlot(null);
+      },
+      deliverySlot,
+      setDeliverySlot,
       itemsSubtotal,
       unitCount,
       typeCount,
-      total: itemsSubtotal + DELIVERY_FEE,
-      supplier: SUPPLIERS.find((s) => s.id === supplierId) ?? SUPPLIERS[0],
-      reset: () => setQuantities(DEFAULT_QTY),
+      total,
+      supplier,
+      // NEW: swap createOrder in lib/orders.ts for a real backend call
+      placeOrder: async () => {
+        const id = await createOrder({
+          supplier: { name: supplier.name, phone: supplier.phone ?? "" },
+          lines: priced
+            .filter((p) => (quantities[p.id] ?? 0) > 0)
+            .map((p) => ({
+              title: p.title,
+              qty: quantities[p.id],
+              price: priceAt(supplier, p.id, p.price),
+            })),
+          address,
+          phone,
+          paymentMethod,
+          total,
+          deliveryWhen:
+            deliveryMode === "scheduled" && deliverySlot ? deliverySlot : "As soon as possible",
+          scheduled: deliveryMode === "scheduled",
+        });
+        setLastOrderId(id);
+        return id;
+      },
+      lastOrderId,
+      reset: () => {
+        setQuantities(DEFAULT_QTY);
+        setAddress("");
+        setPhone("");
+        setDeliveryModeState("urgent");
+        setDeliverySlot(null);
+        setSupplierChosen(false); // NEW: the next order starts at the supplier again
+      },
     };
-  }, [quantities, supplierId, paymentMethod, address]);
+  }, [quantities, supplierId, supplierChosen, paymentMethod, address, phone, deliveryMode, deliverySlot, lastOrderId]);
 
   return <OrderContext.Provider value={value}>{children}</OrderContext.Provider>;
 }

@@ -1,5 +1,6 @@
 
 import React from "react";
+import {useSafeAreaInsets} from "react-native-safe-area-context"
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -10,7 +11,8 @@ export default function BottomTabBar({
   descriptors,
 }: BottomTabBarProps) {
   const router = useRouter();
-
+  const insets= useSafeAreaInsets()
+;
   const tabs = {
     index: {
       label: "Home",
@@ -35,7 +37,11 @@ export default function BottomTabBar({
   } as const;
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container,
+    {height:76 + insets.bottom,
+     paddingBottom: insets.bottom,
+    },
+     ]}>
       {state.routes.map((route, index) => {
         const tab = tabs[route.name as keyof typeof tabs];
         if (!tab) return null;
@@ -81,17 +87,18 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
     backgroundColor: "#FFFFFF",
-    height: 76,
+    height: 76 ,
     alignItems: "center",
     justifyContent: "space-around",
     borderTopWidth: 1,
     borderTopColor: "#EEEEEE",
-    paddingBottom: 5,
+   
   },
 
   tab: {
     flex: 1,
     alignItems: "center",
+    
     justifyContent: "center",
     gap: 4,
   },
