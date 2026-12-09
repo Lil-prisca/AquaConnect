@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import {
+  Alert,
   Image,
   Platform,
   Pressable,
@@ -11,6 +12,8 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import type { Href } from "expo-router";
 
 // Profile tab. Same palette as HomeScreen.
 
@@ -24,7 +27,13 @@ const COLORS = {
   border: "#E2E8F0",
   accent: "#E0EAFF",
   navy: "#0B1F4D",
+  danger: "#B42318",
+  dangerBorder: "#F5C2BD",
 };
+
+// Where logging out sends the user. Change this to your real login screen,
+// for example "/(auth)/login".
+const LOGIN_ROUTE = "/login";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 export type MenuKey = "password" | "settings" | "cards" | "favourites";
@@ -43,6 +52,8 @@ type Props = {
   onEditProfile?: () => void;
   onChangePhoto?: () => void;
   onNavigate?: (key: MenuKey) => void;
+  // Clear the session here (tokens, user state). Runs before the redirect to login.
+  onLogout?: () => void | Promise<void>;
 };
 
 const initialsOf = (name: string) =>
@@ -60,7 +71,33 @@ export default function ProfileScreen({
   onEditProfile,
   onChangePhoto,
   onNavigate,
+  onLogout,
 }: Props) {
+  const router = useRouter();
+
+  const doLogout = async () => {
+    try {
+      // TODO: sign out of your auth provider and delete the stored token, e.g.
+      // await SecureStore.deleteItemAsync("token");
+      await onLogout?.();
+    } finally {
+      // replace, not push: Back must not return to a signed-in screen
+      router.replace(LOGIN_ROUTE as Href);
+    }
+  };
+
+  const confirmLogout = () => {
+    // Alert.alert does nothing on web, so use the browser's confirm there
+    if (Platform.OS === "web") {
+      if (window.confirm("Log out of AquaConnect?")) void doLogout();
+      return;
+    }
+    Alert.alert("Log out?", "You’ll need to sign in again to place orders.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Log out", style: "destructive", onPress: () => void doLogout() },
+    ]);
+  };
+
   return (
     <SafeAreaView style={styles.safe}>
       {/* Header */}
@@ -149,6 +186,17 @@ export default function ProfileScreen({
             </Pressable>
           ))}
         </View>
+
+        {/* Log out: kept apart from the menu so it isn't tapped by accident */}
+        <Pressable
+          onPress={confirmLogout}
+          accessibilityRole="button"
+          accessibilityLabel="Log out"
+          style={({ pressed }) => [styles.logout, pressed && styles.logoutPressed]}
+        >
+          <Ionicons name="log-out-outline" size={22} color={COLORS.danger} />
+          <Text style={styles.logoutText}>Log out</Text>
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
@@ -284,4 +332,20 @@ const styles = StyleSheet.create({
   rowBody: { flex: 1 },
   rowTitle: { fontSize: 16, fontWeight: "700", color: COLORS.text },
   rowSub: { fontSize: 13, color: COLORS.muted, marginTop: 2 },
+
+  // Log out
+  logout: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    minHeight: 56,
+    marginTop: 20,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: COLORS.dangerBorder,
+    backgroundColor: COLORS.card,
+  },
+  logoutPressed: { backgroundColor: "#FDECEA" },
+  logoutText: { fontSize: 16, fontWeight: "700", color: COLORS.danger },
 });
