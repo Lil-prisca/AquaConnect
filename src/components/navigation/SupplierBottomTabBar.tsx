@@ -27,6 +27,11 @@ export default function SupplierBottomTabBar({ state, descriptors }: BottomTabBa
       icon: "wallet-outline",
       path: "/(supplier)/supplierWallet",
     },
+      profile: {
+      label: "Profile",
+      icon: "person-outline",
+      path: "/(supplier)/profile",
+    },
   } as const;
 
   return (

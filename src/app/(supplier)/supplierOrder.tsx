@@ -15,13 +15,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { Href } from "expo-router";
 import OrderCard, { ActionButton } from "../../components/supplier/OrderCard";
+import DriverPicker from "../../components/supplier/DriverPicker";
 import TopBar from "../../components/supplier/TopBar";
 import { C } from "../../constants/palette";
 import { SUPPLIER_ROUTES } from "../../constants/supplierRoutes";
 import { useSupplier, type OrderStatus } from "../../lib/supplierStore";
 
 // Supplier Orders: every order by stage, with the action that moves it forward.
-// Open with: router.push({ pathname: "/(supplier)/order", params: { tab: "new", id: "AQ-1043" } })
+// Open with: router.push({ pathname: "/(supplier)/supplierOrder", params: { tab: "new", id: "AQ-1043" } })
 
 const TABS: { key: OrderStatus; label: string }[] = [
   { key: "new", label: "New" },
@@ -47,6 +48,8 @@ export default function SupplierOrders() {
   const [active, setActive] = useState<OrderStatus>(isTab(tab) ? tab : "new");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(id ?? null);
+  // The order waiting for a driver to be chosen
+  const [assigning, setAssigning] = useState<string | null>(null);
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -62,6 +65,15 @@ export default function SupplierOrders() {
       )
       .sort((a, b) => a.minutesAgo - b.minutesAgo);
   }, [s.orders, active, query]);
+
+  const sendOut = (driverId: string) => {
+    if (!assigning) return;
+    s.dispatch(assigning, driverId);
+    // Show the order where it is now, with the driver's details open
+    setActive("onTheWay");
+    setOpen(assigning);
+    setAssigning(null);
+  };
 
   const confirmReject = (orderId: string) =>
     Alert.alert("Reject this order?", "This can’t be undone.", [
@@ -163,7 +175,7 @@ export default function SupplierOrders() {
                   </>
                 )}
                 {o.status === "preparing" && (
-                  <ActionButton label="Send out for delivery" onPress={() => s.dispatch(o.id)} />
+                  <ActionButton label="Send out for delivery" onPress={() => setAssigning(o.id)} />
                 )}
                 {o.status === "onTheWay" && (
                   <ActionButton label="Mark as delivered" onPress={() => s.complete(o.id)} />
@@ -173,6 +185,16 @@ export default function SupplierOrders() {
           </View>
         )}
       </ScrollView>
+
+      <DriverPicker
+        visible={!!assigning}
+        onClose={() => setAssigning(null)}
+        onAssign={sendOut}
+        onAddDriver={() => {
+          setAssigning(null);
+          router.push(SUPPLIER_ROUTES.driverForm as Href);
+        }}
+      />
     </SafeAreaView>
   );
 }

@@ -1,44 +1,44 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
 
-import { ThemedText } from "@/components/themed-text";
-import { Button, ErrorText, Field, Screen, Tabs, TextButton } from "@/components/ui/kit";
+import { BrandHeader, Button, ErrorText, Field, Screen, SocialButtons, SwitchLine, Title } from "@/components/ui/kit";
 import { useSubmit } from "@/hooks/use-submit";
 import * as api from "@/lib/api";
 
-// 3. Registration
+// 3. Create account
 export default function Register() {
   const router = useRouter();
-  const [role, setRole] = useState("customer");
-  const [f, setF] = useState({ fullName: "", email: "", phone: "", password: "", confirm: "" });
+  const [f, setF] = useState({ email: "", phone: "", password: "", confirm: "" });
   const [mismatch, setMismatch] = useState(false);
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
 
   const [submit, loading, error] = useSubmit(async () => {
     if (f.password !== f.confirm) return setMismatch(true);
     setMismatch(false);
-    await api.register({ fullName: f.fullName, email: f.email, phone: f.phone, password: f.password, role });
-    router.push({ pathname: "/otp", params: { email: f.email, phone: f.phone } });
+    // Supabase sign up. The design has no name field, so the email prefix is saved as the name for now.
+    const data: any = await api.register({ fullName: f.email.split("@")[0], email: f.email, phone: `+234${f.phone}`, password: f.password, role: "customer" });
+    // If "Confirm email" is OFF in Supabase, the user is already signed in, so skip the code screen
+    if (data?.session) return router.replace("/search");
+    router.push({ pathname: "/otp", params: { email: f.email, phone: `+234${f.phone}` } });
   });
 
   return (
     <Screen
       footer={
         <>
-          <Button title={loading ? "Creating account..." : "Create account"} onPress={submit}
-            disabled={loading || !f.fullName || !f.email || !f.password} />
-          <TextButton title="I already have an account" onPress={() => router.push("/login")} />
+          <SocialButtons />
+          <SwitchLine text="Already have an account?" action="Log in" onPress={() => router.push("/login")} />
         </>
       }
     >
-      <ThemedText type="subtitle">Create account</ThemedText>
-      <Tabs value={role} onChange={setRole} options={[{ value: "customer", label: "Customer" }, { value: "supplier", label: "Supplier" }]} />
-      <Field label="Full name" value={f.fullName} onChangeText={set("fullName")} autoCapitalize="words" autoComplete="name" />
-      <Field label="Email" value={f.email} onChangeText={set("email")} keyboardType="email-address" autoComplete="email" />
-      <Field label="Phone number" value={f.phone} onChangeText={set("phone")} keyboardType="phone-pad" autoComplete="tel" />
-      <Field label="Password" value={f.password} onChangeText={set("password")} secureTextEntry autoComplete="new-password" />
-      <Field label="Confirm password" value={f.confirm} onChangeText={set("confirm")} secureTextEntry autoComplete="new-password" />
+      <BrandHeader />
+      <Title sub="Join in and let's solve your water problem with just one click.">Create Account</Title>
+      <Field label="Email" icon="mail-outline" placeholder="you@example.com" value={f.email} onChangeText={set("email")} keyboardType="email-address" autoComplete="email" />
+      <Field label="Phone" prefix="+234" placeholder="80******78" value={f.phone} onChangeText={set("phone")} keyboardType="phone-pad" autoComplete="tel" />
+      <Field label="Password" icon="lock-closed-outline" secure placeholder="Create a strong password" value={f.password} onChangeText={set("password")} autoComplete="new-password" />
+      <Field label="Confirm password" icon="lock-closed-outline" secure placeholder="Re-enter your password" value={f.confirm} onChangeText={set("confirm")} autoComplete="new-password" />
       <ErrorText>{mismatch ? "Passwords do not match." : error}</ErrorText>
+      <Button title={loading ? "Creating account..." : "Create Account"} onPress={submit} disabled={loading || !f.email || !f.phone || !f.password} />
     </Screen>
   );
 }

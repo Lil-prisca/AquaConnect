@@ -1,3 +1,5 @@
+import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import { ReactNode, useState } from "react";
 import {
   KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, TextInputProps, View,
@@ -9,9 +11,12 @@ import { ThemedView } from "@/components/themed-view";
 import { Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 
-// Shared building blocks for every screen. Sizes come from constants/theme.ts (Spacing) plus these two:
+// Shared building blocks for every screen (matches the high-fidelity Figma).
 export const FIELD_HEIGHT = 48;
-export const RADIUS = 8;
+export const RADIUS = 12; // inputs and cards
+// TODO(fonts): the design uses a display font for headings. Load it with expo-font / @expo-google-fonts
+// and set it in `heading` below (and `body` for the text font).
+const heading = { fontWeight: "700" as const };
 
 export function Screen({ children, footer, center }: { children: ReactNode; footer?: ReactNode; center?: boolean }) {
   return (
@@ -32,111 +37,127 @@ export function Screen({ children, footer, center }: { children: ReactNode; foot
   );
 }
 
-export function Button({ title, onPress, disabled, variant = "solid" }: {
-  title: string; onPress: () => void; disabled?: boolean; variant?: "solid" | "outline";
+export const BrandHeader = () => (
+  <Image source={require("../../../assets/images/aqua/logo-mark.png")} style={s.brand} contentFit="contain" accessibilityLabel="Aquaconnect" />
+);
+
+export function Title({ children, sub }: { children: string; sub?: string }) {
+  return (
+    <View style={s.titleWrap}>
+      <ThemedText style={[s.title, heading]}>{children}</ThemedText>
+      {sub ? <ThemedText type="small" themeColor="textSecondary" style={s.center}>{sub}</ThemedText> : null}
+    </View>
+  );
+}
+
+export function Button({ title, onPress, disabled, variant = "solid", icon }: {
+  title: string; onPress: () => void; disabled?: boolean; variant?: "solid" | "outline"; icon?: keyof typeof Ionicons.glyphMap;
 }) {
   const t = useTheme();
-  const solid = variant === "solid" && !disabled;
+  const solid = variant === "solid";
   return (
     <Pressable
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
       style={[s.button, {
-        backgroundColor: disabled ? t.backgroundSelected : solid ? t.text : t.background,
-        borderColor: disabled ? t.backgroundSelected : t.text,
+        backgroundColor: solid ? (disabled ? t.tintBlue : t.primary) : t.background,
+        borderColor: solid ? "transparent" : t.textSecondary,
       }]}
     >
-      <ThemedText type="smallBold" style={{ color: solid ? t.background : disabled ? t.textSecondary : t.text }}>
-        {title}
-      </ThemedText>
+      {icon ? <Ionicons name={icon} size={16} color={solid ? t.onPrimary : t.text} /> : null}
+      <ThemedText type="smallBold" style={{ color: solid ? t.onPrimary : t.text }}>{title}</ThemedText>
     </Pressable>
   );
 }
 
-export function TextButton({ title, onPress }: { title: string; onPress: () => void }) {
+export function TextButton({ title, onPress, align = "center" }: { title: string; onPress: () => void; align?: "center" | "flex-end" }) {
+  const t = useTheme();
   return (
-    <Pressable accessibilityRole="link" onPress={onPress} style={s.textButton}>
-      <ThemedText type="small" style={s.underline}>{title}</ThemedText>
+    <Pressable accessibilityRole="link" onPress={onPress} style={[s.textButton, { alignSelf: align }]}>
+      <ThemedText type="smallBold" style={{ color: t.primary }}>{title}</ThemedText>
     </Pressable>
   );
 }
 
-export function Field({ label, style, ...props }: TextInputProps & { label: string }) {
-  const t = useTheme();
+// "Don't have an account? Sign up"
+export function SwitchLine({ text, action, onPress }: { text: string; action: string; onPress: () => void }) {
   return (
-    <View style={s.field}>
-      <ThemedText type="small" themeColor="textSecondary">{label}</ThemedText>
-      <TextInput
-        accessibilityLabel={label}
-        placeholderTextColor={t.textSecondary}
-        autoCapitalize="none"
-        {...props}
-        style={[s.input, { borderColor: t.backgroundSelected, color: t.text }, style]}
-      />
+    <View style={s.switchLine}>
+      <ThemedText type="small" themeColor="textSecondary">{text} </ThemedText>
+      <TextButton title={action} onPress={onPress} />
     </View>
   );
 }
 
-export function Dropdown({ label, value, options, onChange }: {
-  label: string; value: string; options: string[]; onChange: (v: string) => void;
+export function Field({ label, icon, prefix, secure, style, ...props }: TextInputProps & {
+  label?: string; icon?: keyof typeof Ionicons.glyphMap; prefix?: string; secure?: boolean;
 }) {
   const t = useTheme();
-  const [open, setOpen] = useState(false);
+  const [hidden, setHidden] = useState(!!secure);
   return (
     <View style={s.field}>
-      <ThemedText type="small" themeColor="textSecondary">{label}</ThemedText>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => setOpen(!open)}
-        style={[s.input, s.row, { borderColor: t.backgroundSelected }]}
-      >
-        <ThemedText type="small">{value}</ThemedText>
-        <ThemedText type="small">{open ? "▲" : "▼"}</ThemedText>
-      </Pressable>
-      {open && options.map((o) => (
-        <Pressable
-          key={o}
-          onPress={() => { onChange(o); setOpen(false); }}
-          style={[s.option, { backgroundColor: o === value ? t.backgroundSelected : t.backgroundElement }]}
-        >
-          <ThemedText type="small">{o}</ThemedText>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-
-export function Tabs({ options, value, onChange }: {
-  options: { value: string; label: string }[]; value: string; onChange: (v: string) => void;
-}) {
-  const t = useTheme();
-  return (
-    <View style={s.tabs}>
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <Pressable
-            key={o.value}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            onPress={() => onChange(o.value)}
-            style={[s.tab, { backgroundColor: on ? t.text : t.background, borderColor: on ? t.text : t.backgroundSelected }]}
-          >
-            <ThemedText type="smallBold" style={{ color: on ? t.background : t.text }}>{o.label}</ThemedText>
+      {label ? <ThemedText type="smallBold">{label}</ThemedText> : null}
+      <View style={[s.input, { backgroundColor: t.backgroundElement }]}>
+        {icon ? <Ionicons name={icon} size={18} color={t.textSecondary} /> : null}
+        {prefix ? <ThemedText type="smallBold">{prefix}</ThemedText> : null}
+        <TextInput
+          accessibilityLabel={label ?? props.placeholder}
+          placeholderTextColor={t.textSecondary}
+          autoCapitalize="none"
+          {...props}
+          secureTextEntry={hidden}
+          style={[s.inputText, { color: t.text }, style]}
+        />
+        {secure ? (
+          <Pressable onPress={() => setHidden(!hidden)} accessibilityLabel={hidden ? "Show password" : "Hide password"}>
+            <Ionicons name={hidden ? "eye-off-outline" : "eye-outline"} size={18} color={t.textSecondary} />
           </Pressable>
-        );
-      })}
+        ) : null}
+      </View>
     </View>
   );
 }
 
-export function Placeholder({ label, height = 160 }: { label: string; height?: number }) {
+// "Or continue with  [Google] [Apple]"
+// TODO(API): Google / Apple sign-in need backend support + setup (expo-auth-session / expo-apple-authentication)
+export function SocialButtons({ onGoogle, onApple }: { onGoogle?: () => void; onApple?: () => void }) {
+  const t = useTheme();
+  const Btn = ({ name, label, onPress }: { name: keyof typeof Ionicons.glyphMap; label: string; onPress?: () => void }) => (
+    <Pressable accessibilityRole="button" onPress={onPress} style={[s.social, { borderColor: t.border }]}>
+      <Ionicons name={name} size={22} color={t.text} />
+      <ThemedText style={s.socialText}>{label}</ThemedText>
+    </Pressable>
+  );
+  return (
+    <View style={s.socialWrap}>
+      <View style={s.dividerRow}>
+        <View style={[s.line, { backgroundColor: t.text }]} />
+        <ThemedText style={s.socialText}>Or continue with</ThemedText>
+        <View style={[s.line, { backgroundColor: t.text }]} />
+      </View>
+      <View style={s.socialRow}>
+        <Btn name="logo-google" label="Google" onPress={onGoogle} />
+        <Btn name="logo-apple" label="Apple" onPress={onApple} />
+      </View>
+    </View>
+  );
+}
+
+export function Chip({ label, icon, selected, onPress }: {
+  label: string; icon?: keyof typeof Ionicons.glyphMap; selected?: boolean; onPress: () => void;
+}) {
   const t = useTheme();
   return (
-    <ThemedView type="backgroundElement" style={[s.placeholder, { height, borderColor: t.backgroundSelected }]}>
-      <ThemedText type="small" themeColor="textSecondary">[{label}]</ThemedText>
-    </ThemedView>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!selected }}
+      onPress={onPress}
+      style={[s.chip, { backgroundColor: selected ? t.accent : t.tint }]}
+    >
+      {icon ? <Ionicons name={icon} size={14} color={selected ? t.onPrimary : t.text} /> : null}
+      <ThemedText type="smallBold" style={{ color: selected ? t.onPrimary : t.text, fontSize: 12 }}>{label}</ThemedText>
+    </Pressable>
   );
 }
 
@@ -145,18 +166,17 @@ export function Dots({ count, active }: { count: number; active: number }) {
   return (
     <View style={s.dots}>
       {Array.from({ length: count }, (_, i) => (
-        <View key={i} style={[s.dot, { backgroundColor: i === active ? t.text : t.backgroundSelected }, i === active && s.dotOn]} />
+        <View key={i} style={[s.dot, { backgroundColor: i === active ? t.text : t.border }]} />
       ))}
     </View>
   );
 }
 
 export function ErrorText({ children }: { children?: string }) {
-  const t = useTheme();
   if (!children) return null;
   return (
-    <View accessibilityRole="alert" style={[s.error, { borderColor: t.text }]}>
-      <ThemedText type="small">{children}</ThemedText>
+    <View accessibilityRole="alert" style={s.error}>
+      <ThemedText type="small" style={{ color: "#B3261E" }}>{children}</ThemedText>
     </View>
   );
 }
@@ -164,20 +184,28 @@ export function ErrorText({ children }: { children?: string }) {
 const s = StyleSheet.create({
   flex: { flex: 1 },
   body: { flexGrow: 1, padding: Spacing.four, gap: Spacing.three },
-  center: { alignItems: "center", justifyContent: "center" },
+  center: { alignItems: "center", justifyContent: "center", textAlign: "center" },
   footer: { paddingHorizontal: Spacing.four, paddingBottom: Spacing.three, gap: Spacing.two },
-  button: { height: FIELD_HEIGHT, borderRadius: RADIUS, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  textButton: { alignSelf: "center", padding: Spacing.two },
-  underline: { textDecorationLine: "underline" },
-  field: { gap: Spacing.one },
-  input: { height: FIELD_HEIGHT, borderWidth: 1, borderRadius: RADIUS, paddingHorizontal: Spacing.three, fontSize: 14 },
-  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  option: { height: 40, borderRadius: RADIUS, paddingHorizontal: Spacing.three, justifyContent: "center" },
-  tabs: { flexDirection: "row", gap: Spacing.two },
-  tab: { flex: 1, height: 40, borderRadius: RADIUS, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  placeholder: { borderRadius: RADIUS, borderWidth: 1, alignItems: "center", justifyContent: "center", alignSelf: "stretch" },
+  brand: { width: 150, height: 32, alignSelf: "flex-start" },
+  titleWrap: { alignItems: "center", gap: Spacing.two },
+  title: { fontSize: 26, lineHeight: 34, textAlign: "center" },
+  button: {
+    height: FIELD_HEIGHT, borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: Spacing.two,
+    alignItems: "center", justifyContent: "center",
+  },
+  textButton: { padding: Spacing.one },
+  switchLine: { flexDirection: "row", alignItems: "center", justifyContent: "center", flexWrap: "wrap" },
+  field: { gap: Spacing.two },
+  input: { height: FIELD_HEIGHT, borderRadius: RADIUS, paddingHorizontal: Spacing.three, flexDirection: "row", alignItems: "center", gap: Spacing.two },
+  inputText: { flex: 1, height: "100%", fontSize: 14 },
+  socialWrap: { gap: Spacing.three },
+  dividerRow: { flexDirection: "row", alignItems: "center", gap: Spacing.two },
+  line: { flex: 1, height: StyleSheet.hairlineWidth },
+  socialRow: { flexDirection: "row", justifyContent: "center", gap: Spacing.three },
+  social: { width: 96, height: 56, borderRadius: RADIUS, borderWidth: 1, alignItems: "center", justifyContent: "center", gap: 2 },
+  socialText: { fontSize: 11, fontWeight: "600" },
+  chip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: Spacing.three, height: 32, borderRadius: 16 },
   dots: { flexDirection: "row", gap: 6, justifyContent: "center" },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  dotOn: { width: 20 },
-  error: { borderWidth: 1, borderRadius: RADIUS, padding: Spacing.two + 2 },
+  error: { backgroundColor: "#FDECEA", borderRadius: RADIUS, padding: Spacing.three },
 });

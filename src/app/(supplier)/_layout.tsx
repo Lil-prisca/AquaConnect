@@ -18,7 +18,7 @@ export default function SupplierLayout() {
       <Tabs.Screen name="supplierWallet" options={{ title: "Wallet" }} />
 
       {/* Reached from the avatar on every supplier screen, not from the tab bar */}
-      <Tabs.Screen name="profile" options={{ title: "Profile", href: null }} />
+      <Tabs.Screen name="profile" options={{ title: "Profile"}} />
     </Tabs>
   );
 }

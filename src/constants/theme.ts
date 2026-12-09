@@ -7,6 +7,22 @@ import '@/global.css';
 
 import { Platform } from 'react-native';
 
+// AquaConnect brand palette (from the high-fidelity Figma). The design only has a light mode,
+// so dark uses the same values for now.
+const brand = {
+  text: '#0F2942', // headings / navy
+  background: '#FFFFFF',
+  backgroundElement: '#F8FAFC', // input fields
+  backgroundSelected: '#E8ECF6', // OTP boxes, selected states
+  textSecondary: '#64748B',
+  primary: '#0177B6', // buttons, links
+  onPrimary: '#FFFFFF',
+  tint: '#EAEDFF', // chips, soft cards
+  tintBlue: '#CCE5FF', // icon tiles
+  accent: '#006194', // icons / small highlights
+  border: '#E2E8F0',
+} as const;
+
 export const Colors = {
   light: {
     text: '#000000',
@@ -88,3 +104,4 @@ export const COLORS = {
 };
 
 export const naira = (n: number) => "₦" + n.toLocaleString("en-NG");
+
